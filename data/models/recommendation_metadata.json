@@ -1,0 +1,41 @@
+{
+  "version": "1.0.0",
+  "trained_at_utc": "2026-12-14 21:24:13 UTC",
+  "num_transacted_attractions": 30,
+  "num_users_indexed": 33530,
+  "evaluation": [
+    {
+      "Method": "Collaborative Filtering",
+      "Evaluated Users": 1200,
+      "Precision@5": 0.1594,
+      "Recall@5": 0.7972,
+      "MAP@5": 0.4122,
+      "Precision@10": 0.0877,
+      "Recall@10": 0.8774,
+      "MAP@10": 0.4236,
+      "Rating RMSE": 1.1905
+    },
+    {
+      "Method": "Content-Based Filtering",
+      "Evaluated Users": 1200,
+      "Precision@5": 0.1646,
+      "Recall@5": 0.8232,
+      "MAP@5": 0.5375,
+      "Precision@10": 0.097,
+      "Recall@10": 0.9696,
+      "MAP@10": 0.5578,
+      "Rating RMSE": NaN
+    },
+    {
+      "Method": "Hybrid",
+      "Evaluated Users": 1200,
+      "Precision@5": 0.1655,
+      "Recall@5": 0.8275,
+      "MAP@5": 0.5618,
+      "Precision@10": 0.0971,
+      "Recall@10": 0.9707,
+      "MAP@10": 0.5826,
+      "Rating RMSE": NaN
+    }
+  ]
+}

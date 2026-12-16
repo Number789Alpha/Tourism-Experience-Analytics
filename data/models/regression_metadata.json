@@ -1,0 +1,55 @@
+{
+  "version": "1.0.0",
+  "trained_at_utc": "2026-12-14 21:27:21 UTC",
+  "train_rows": 39366,
+  "test_rows": 9842,
+  "best_model_name": "LightGBM Regressor",
+  "leaderboard": [
+    {
+      "Model": "LightGBM Regressor",
+      "CV RMSE (3-Fold)": 0.9092,
+      "CV Std": 0.003,
+      "MAE": 0.7097,
+      "MSE": 0.8233,
+      "RMSE": 0.9074,
+      "R2": 0.1352
+    },
+    {
+      "Model": "Gradient Boosting Regressor",
+      "CV RMSE (3-Fold)": 0.9156,
+      "CV Std": 0.0024,
+      "MAE": 0.7172,
+      "MSE": 0.8325,
+      "RMSE": 0.9124,
+      "R2": 0.1255
+    },
+    {
+      "Model": "Random Forest Regressor",
+      "CV RMSE (3-Fold)": 0.9196,
+      "CV Std": 0.0032,
+      "MAE": 0.719,
+      "MSE": 0.8453,
+      "RMSE": 0.9194,
+      "R2": 0.1121
+    },
+    {
+      "Model": "Decision Tree Regressor",
+      "CV RMSE (3-Fold)": 0.9215,
+      "CV Std": 0.0041,
+      "MAE": 0.7192,
+      "MSE": 0.8465,
+      "RMSE": 0.9201,
+      "R2": 0.1108
+    },
+    {
+      "Model": "Linear Regression (Ridge)",
+      "CV RMSE (3-Fold)": 0.9236,
+      "CV Std": 0.0024,
+      "MAE": 0.7187,
+      "MSE": 0.8524,
+      "RMSE": 0.9232,
+      "R2": 0.1047
+    }
+  ],
+  "validation_note": "Best model 'LightGBM Regressor' achieves Test RMSE=0.9074, MAE=0.7097, R\u00b2=0.1352. Note: Tourist satisfaction ratings depend heavily on unobserved visit-specific context (crowds, weather, personal expectations); predictions are statistical estimates, not guarantees."
+}

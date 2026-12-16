@@ -1,0 +1,67 @@
+{
+  "version": "1.0.0",
+  "trained_at_utc": "2026-12-14 21:34:26 UTC",
+  "train_rows": 39366,
+  "test_rows": 9842,
+  "class_names": [
+    "Business",
+    "Couples",
+    "Family",
+    "Friends",
+    "Solo"
+  ],
+  "best_model_name": "LightGBM Classifier",
+  "leaderboard": [
+    {
+      "Model": "LightGBM Classifier",
+      "CV Accuracy (3-Fold)": 0.4891,
+      "Accuracy": 0.4804,
+      "Precision (Weighted)": 0.44,
+      "Recall (Weighted)": 0.4804,
+      "F1-Score (Weighted)": 0.4183,
+      "F1-Score (Macro)": 0.2533,
+      "ROC-AUC (Weighted OvR)": 0.6613
+    },
+    {
+      "Model": "Logistic Regression",
+      "CV Accuracy (3-Fold)": 0.4778,
+      "Accuracy": 0.4686,
+      "Precision (Weighted)": 0.436,
+      "Recall (Weighted)": 0.4686,
+      "F1-Score (Weighted)": 0.4071,
+      "F1-Score (Macro)": 0.2423,
+      "ROC-AUC (Weighted OvR)": 0.6497
+    },
+    {
+      "Model": "Decision Tree Classifier",
+      "CV Accuracy (3-Fold)": 0.4791,
+      "Accuracy": 0.4692,
+      "Precision (Weighted)": 0.4343,
+      "Recall (Weighted)": 0.4692,
+      "F1-Score (Weighted)": 0.4035,
+      "F1-Score (Macro)": 0.2413,
+      "ROC-AUC (Weighted OvR)": 0.6375
+    },
+    {
+      "Model": "Random Forest Classifier",
+      "CV Accuracy (3-Fold)": 0.484,
+      "Accuracy": 0.4746,
+      "Precision (Weighted)": 0.4249,
+      "Recall (Weighted)": 0.4746,
+      "F1-Score (Weighted)": 0.4029,
+      "F1-Score (Macro)": 0.2371,
+      "ROC-AUC (Weighted OvR)": 0.653
+    },
+    {
+      "Model": "Gradient Boosting Classifier",
+      "CV Accuracy (3-Fold)": 0.4825,
+      "Accuracy": 0.4697,
+      "Precision (Weighted)": 0.4252,
+      "Recall (Weighted)": 0.4697,
+      "F1-Score (Weighted)": 0.3924,
+      "F1-Score (Macro)": 0.2278,
+      "ROC-AUC (Weighted OvR)": 0.6517
+    }
+  ],
+  "validation_note": "Best classifier 'LightGBM Classifier' achieves Test Accuracy=0.4804, Weighted F1=0.4183. Note: 'Business' represents only ~1.2% of transactions, so macro-F1 reflects class imbalance."
+}

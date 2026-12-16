@@ -1,0 +1,23 @@
+# Byte-compiled / caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+
+# Virtual environments & logs
+.venv/
+venv/
+*.log
+
+# Generated warehouse & exported processed files (rebuilt automatically on app boot)
+data/processed/*.db
+data/processed/*.db-wal
+data/processed/*.db-shm
+data/processed/*.csv
+data/reports/*
+!data/processed/.gitkeep
+!data/reports/.gitkeep
+
+# OS / IDE artifacts
+.DS_Store
+Thumbs.db
