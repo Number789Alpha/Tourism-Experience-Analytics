@@ -1,5 +1,6 @@
 # Tourism360 — Enterprise Tourism Intelligence & Experience Analytics Platform
 
+**Live Dashboard:** [Launch Tourism360 on Streamlit Cloud](https://tourism-experience-analytics-yvzj2xdtq2g5v2rg5hvp6g.streamlit.app/) (`https://tourism-experience-analytics-yvzj2xdtq2g5v2rg5hvp6g.streamlit.app/`)  
 **Project Title:** Tourism Experience Analytics: Classification, Prediction, and Recommendation System  
 **Domain:** Tourism & Travel Analytics  
 **Stack:** Python 3.11, Streamlit, SQLite / SQLAlchemy, Pandas, NumPy, Plotly, Scikit-Learn, LightGBM, SciPy, Statsmodels, OpenPyXL, ReportLab, Pytest.
