@@ -15,7 +15,8 @@ import joblib
 import numpy as np
 import pandas as pd
 from lightgbm import LGBMClassifier
-from sklearn.ensemble import GradientBoostingClassifier, RandomForestClassifier
+from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
+from sklearn.inspection import permutation_importance
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import StratifiedKFold, cross_val_score
 from sklearn.pipeline import Pipeline
@@ -23,6 +24,7 @@ from sklearn.preprocessing import LabelEncoder
 from sklearn.tree import DecisionTreeClassifier
 
 from config.settings import MODELS_DIR, RANDOM_STATE, SEASON_MAP
+from database.queries import query_analytical_visits
 from models.evaluation import evaluate_classification
 from models.preprocessing import (
     CLF_CAT_FEATURES,
@@ -31,13 +33,18 @@ from models.preprocessing import (
     compute_split_safe_priors,
     make_preprocessor,
     prepare_dedup_split,
+    to_bool_mask,
 )
 
 CLF_BUNDLE_PATH: Path = MODELS_DIR / "classification_bundle.joblib"
 CLF_META_PATH: Path = MODELS_DIR / "classification_metadata.json"
 
 
-def _extract_clf_importance(pipe: Pipeline) -> pd.DataFrame:
+def _extract_clf_importance(
+    pipe: Pipeline,
+    X_val: Optional[pd.DataFrame] = None,
+    y_val: Optional[np.ndarray] = None,
+) -> pd.DataFrame:
     pre = pipe.named_steps["prep"]
     model = pipe.named_steps["model"]
     feat_names = pre.get_feature_names_out()
@@ -45,8 +52,17 @@ def _extract_clf_importance(pipe: Pipeline) -> pd.DataFrame:
         imp = model.feature_importances_
     elif hasattr(model, "coef_"):
         imp = np.mean(np.abs(model.coef_), axis=0)
+    elif X_val is not None and y_val is not None and len(X_val) > 0:
+        sub_n = min(1000, len(X_val))
+        perm = permutation_importance(
+            pipe, X_val.iloc[:sub_n], y_val[:sub_n], n_repeats=3, random_state=RANDOM_STATE, n_jobs=1
+        )
+        df_imp = pd.DataFrame({"Feature": X_val.columns.tolist(), "Importance": np.maximum(perm.importances_mean, 0.0)})
+        tot = df_imp["Importance"].sum()
+        df_imp["Importance %"] = (df_imp["Importance"] / tot * 100.0).round(2) if tot > 0 else 0.0
+        return df_imp.sort_values("Importance", ascending=False).head(20).reset_index(drop=True)
     else:
-        return pd.DataFrame(columns=["Feature", "Importance"])
+        return pd.DataFrame(columns=["Feature", "Importance", "Importance %"])
     df_imp = pd.DataFrame({"Feature": feat_names, "Importance": imp})
     df_imp["Feature"] = (
         df_imp["Feature"]
@@ -58,9 +74,10 @@ def _extract_clf_importance(pipe: Pipeline) -> pd.DataFrame:
     return df_imp.sort_values("Importance", ascending=False).head(20).reset_index(drop=True)
 
 
-def train_classification_suite(df: pd.DataFrame, save: bool = True) -> Dict[str, Any]:
+def train_classification_suite(df: Optional[pd.DataFrame] = None, save: bool = True) -> Dict[str, Any]:
     """Train, cross-validate, and evaluate 5 VisitMode classification models."""
-    train_raw, test_raw = prepare_dedup_split(df, stratify_col="VisitModeName", test_size=0.2)
+    source_df = df if (df is not None and not df.empty and len(df) >= 100) else query_analytical_visits()
+    train_raw, test_raw = prepare_dedup_split(source_df, stratify_col="VisitModeName", test_size=0.2)
     train_feat, _ = compute_split_safe_priors(train_raw, train_raw, is_train=True)
     test_feat, _ = compute_split_safe_priors(train_raw, test_raw, is_train=False)
 
@@ -75,24 +92,26 @@ def train_classification_suite(df: pd.DataFrame, save: bool = True) -> Dict[str,
 
     candidates = {
         "Logistic Regression": LogisticRegression(
-            max_iter=400, random_state=RANDOM_STATE
+            max_iter=60, tol=1e-2, random_state=RANDOM_STATE
         ),
         "Decision Tree Classifier": DecisionTreeClassifier(
             max_depth=10, min_samples_leaf=30, random_state=RANDOM_STATE
         ),
         "Random Forest Classifier": RandomForestClassifier(
-            n_estimators=80, max_depth=12, min_samples_leaf=15, max_features="sqrt", n_jobs=-1, random_state=RANDOM_STATE
+            n_estimators=45, max_depth=10, min_samples_leaf=20, max_features="sqrt", n_jobs=-1, random_state=RANDOM_STATE
         ),
-        "Gradient Boosting Classifier": GradientBoostingClassifier(
-            n_estimators=50, max_depth=3, learning_rate=0.08, subsample=0.8, random_state=RANDOM_STATE
+        "Gradient Boosting Classifier": HistGradientBoostingClassifier(
+            max_iter=60, max_depth=5, learning_rate=0.08, random_state=RANDOM_STATE
         ),
         "LightGBM Classifier": LGBMClassifier(
-            n_estimators=120, num_leaves=23, learning_rate=0.05, min_child_samples=30,
+            n_estimators=100, num_leaves=23, learning_rate=0.06, min_child_samples=30,
             subsample=0.8, colsample_bytree=0.8, random_state=RANDOM_STATE, n_jobs=-1, verbose=-1,
         ),
     }
 
-    skf = StratifiedKFold(n_splits=3, shuffle=True, random_state=RANDOM_STATE)
+    min_cls = int(np.bincount(y_train).min()) if len(y_train) else 0
+    cv_splits = min(3, max(min_cls, 2))
+    skf = StratifiedKFold(n_splits=cv_splits, shuffle=True, random_state=RANDOM_STATE)
     leaderboard_rows: List[Dict[str, Any]] = []
     trained_pipelines: Dict[str, Pipeline] = {}
     eval_details: Dict[str, Dict[str, Any]] = {}
@@ -120,11 +139,13 @@ def train_classification_suite(df: pd.DataFrame, save: bool = True) -> Dict[str,
         )
         trained_pipelines[name] = pipe
         eval_details[name] = ev
-        feature_importances[name] = _extract_clf_importance(pipe)
+        feature_importances[name] = _extract_clf_importance(pipe, X_test, y_test)
 
     leaderboard = pd.DataFrame(leaderboard_rows).sort_values("F1-Score (Weighted)", ascending=False).reset_index(drop=True)
     best_model_name = str(leaderboard.iloc[0]["Model"])
-    dedup_full = df[~df["is_exact_duplicate"].astype(bool)].copy()
+    dedup_full = source_df[~to_bool_mask(source_df["is_exact_duplicate"])].copy()
+    if dedup_full.empty:
+        dedup_full = source_df.copy()
     inference_priors = build_inference_priors(dedup_full)
 
     validation_note = (
@@ -134,7 +155,7 @@ def train_classification_suite(df: pd.DataFrame, save: bool = True) -> Dict[str,
     )
 
     bundle = {
-        "version": "1.0.0",
+        "version": "1.0.1",
         "trained_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
         "train_rows": int(len(X_train)),
         "test_rows": int(len(X_test)),
@@ -169,7 +190,11 @@ def train_classification_suite(df: pd.DataFrame, save: bool = True) -> Dict[str,
 def load_classification_bundle() -> Optional[Dict[str, Any]]:
     if CLF_BUNDLE_PATH.exists():
         try:
-            return joblib.load(CLF_BUNDLE_PATH)
+            bundle = joblib.load(CLF_BUNDLE_PATH)
+            best_name = bundle.get("best_model_name")
+            if best_name and best_name in bundle.get("pipelines", {}):
+                _ = bundle["pipelines"][best_name].named_steps["prep"].get_feature_names_out()
+            return bundle
         except Exception:
             return None
     return None

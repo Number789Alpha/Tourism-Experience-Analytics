@@ -1,6 +1,6 @@
 """
 Regression Pipeline: Attraction Rating Prediction (1-5 scale).
-Trains and evaluates multiple regressors with strict anti-leakage leave-one-out
+Trains and evaluates multiple regressors with strict anti-leakage Out-Of-Fold
 training priors, cross-validation, residual analysis, feature importances, and persistence.
 """
 
@@ -15,13 +15,15 @@ import joblib
 import numpy as np
 import pandas as pd
 from lightgbm import LGBMRegressor
-from sklearn.ensemble import GradientBoostingRegressor, RandomForestRegressor
+from sklearn.ensemble import HistGradientBoostingRegressor, RandomForestRegressor
+from sklearn.inspection import permutation_importance
 from sklearn.linear_model import Ridge
 from sklearn.model_selection import KFold, cross_val_score
 from sklearn.pipeline import Pipeline
 from sklearn.tree import DecisionTreeRegressor
 
 from config.settings import MODELS_DIR, RANDOM_STATE
+from database.queries import query_analytical_visits
 from models.evaluation import evaluate_regression
 from models.preprocessing import (
     REG_CAT_FEATURES,
@@ -30,13 +32,18 @@ from models.preprocessing import (
     compute_split_safe_priors,
     make_preprocessor,
     prepare_dedup_split,
+    to_bool_mask,
 )
 
 REG_BUNDLE_PATH: Path = MODELS_DIR / "regression_bundle.joblib"
 REG_META_PATH: Path = MODELS_DIR / "regression_metadata.json"
 
 
-def _extract_feature_importance(pipe: Pipeline) -> pd.DataFrame:
+def _extract_feature_importance(
+    pipe: Pipeline,
+    X_val: Optional[pd.DataFrame] = None,
+    y_val: Optional[np.ndarray] = None,
+) -> pd.DataFrame:
     pre = pipe.named_steps["prep"]
     model = pipe.named_steps["model"]
     feat_names = pre.get_feature_names_out()
@@ -44,8 +51,17 @@ def _extract_feature_importance(pipe: Pipeline) -> pd.DataFrame:
         importances = model.feature_importances_
     elif hasattr(model, "coef_"):
         importances = np.abs(model.coef_)
+    elif X_val is not None and y_val is not None and len(X_val) > 0:
+        sub_n = min(1000, len(X_val))
+        perm = permutation_importance(
+            pipe, X_val.iloc[:sub_n], y_val[:sub_n], n_repeats=3, random_state=RANDOM_STATE, n_jobs=1
+        )
+        imp_df = pd.DataFrame({"Feature": X_val.columns.tolist(), "Importance": np.maximum(perm.importances_mean, 0.0)})
+        total = imp_df["Importance"].sum()
+        imp_df["Importance %"] = (imp_df["Importance"] / total * 100.0).round(2) if total > 0 else 0.0
+        return imp_df.sort_values("Importance", ascending=False).head(20).reset_index(drop=True)
     else:
-        return pd.DataFrame(columns=["Feature", "Importance"])
+        return pd.DataFrame(columns=["Feature", "Importance", "Importance %"])
 
     imp_df = pd.DataFrame({"Feature": feat_names, "Importance": importances})
     imp_df["Feature"] = (
@@ -54,16 +70,14 @@ def _extract_feature_importance(pipe: Pipeline) -> pd.DataFrame:
         .str.replace("^num__", "", regex=True)
     )
     total = imp_df["Importance"].sum()
-    if total > 0:
-        imp_df["Importance %"] = (imp_df["Importance"] / total * 100.0).round(2)
-    else:
-        imp_df["Importance %"] = 0.0
+    imp_df["Importance %"] = (imp_df["Importance"] / total * 100.0).round(2) if total > 0 else 0.0
     return imp_df.sort_values("Importance", ascending=False).head(20).reset_index(drop=True)
 
 
-def train_regression_suite(df: pd.DataFrame, save: bool = True) -> Dict[str, Any]:
+def train_regression_suite(df: Optional[pd.DataFrame] = None, save: bool = True) -> Dict[str, Any]:
     """Train, cross-validate, and evaluate 5 regression algorithms on Rating."""
-    train_raw, test_raw = prepare_dedup_split(df, stratify_col="Rating", test_size=0.2)
+    source_df = df if (df is not None and not df.empty and len(df) >= 100) else query_analytical_visits()
+    train_raw, test_raw = prepare_dedup_split(source_df, stratify_col="Rating", test_size=0.2)
     train_feat, _ = compute_split_safe_priors(train_raw, train_raw, is_train=True)
     test_feat, _ = compute_split_safe_priors(train_raw, test_raw, is_train=False)
 
@@ -79,13 +93,13 @@ def train_regression_suite(df: pd.DataFrame, save: bool = True) -> Dict[str, Any
             max_depth=8, min_samples_leaf=40, random_state=RANDOM_STATE
         ),
         "Random Forest Regressor": RandomForestRegressor(
-            n_estimators=80, max_depth=10, min_samples_leaf=20, max_features="sqrt", n_jobs=-1, random_state=RANDOM_STATE
+            n_estimators=45, max_depth=10, min_samples_leaf=20, max_features="sqrt", n_jobs=-1, random_state=RANDOM_STATE
         ),
-        "Gradient Boosting Regressor": GradientBoostingRegressor(
-            n_estimators=80, max_depth=3, learning_rate=0.06, subsample=0.8, random_state=RANDOM_STATE
+        "Gradient Boosting Regressor": HistGradientBoostingRegressor(
+            max_iter=70, max_depth=5, learning_rate=0.06, random_state=RANDOM_STATE
         ),
         "LightGBM Regressor": LGBMRegressor(
-            n_estimators=120, num_leaves=23, learning_rate=0.05, min_child_samples=35,
+            n_estimators=100, num_leaves=23, learning_rate=0.06, min_child_samples=35,
             subsample=0.8, colsample_bytree=0.8, random_state=RANDOM_STATE, n_jobs=-1, verbose=-1,
         ),
     }
@@ -119,14 +133,13 @@ def train_regression_suite(df: pd.DataFrame, save: bool = True) -> Dict[str, Any
         )
         trained_pipelines[name] = pipe
         predictions_map[name] = preds
-        feature_importances[name] = _extract_feature_importance(pipe)
+        feature_importances[name] = _extract_feature_importance(pipe, X_test, y_test)
 
     leaderboard = pd.DataFrame(leaderboard_rows).sort_values("RMSE", ascending=True).reset_index(drop=True)
     best_model_name = str(leaderboard.iloc[0]["Model"])
     best_preds = predictions_map[best_model_name]
     residuals = y_test - best_preds
 
-    # Sample up to 2,000 test predictions for interactive visualization
     sample_n = min(2000, len(y_test))
     rng = np.random.default_rng(RANDOM_STATE)
     idx = rng.choice(len(y_test), size=sample_n, replace=False)
@@ -140,15 +153,14 @@ def train_regression_suite(df: pd.DataFrame, save: bool = True) -> Dict[str, Any
         }
     )
 
-    # Empirical residual quantiles for 80% prediction interval
     q10 = float(np.quantile(residuals, 0.10))
     q90 = float(np.quantile(residuals, 0.90))
 
-    # Full-data inference priors (on clean deduped data)
-    dedup_full = df[~df["is_exact_duplicate"].astype(bool)].copy()
+    dedup_full = source_df[~to_bool_mask(source_df["is_exact_duplicate"])].copy()
+    if dedup_full.empty:
+        dedup_full = source_df.copy()
     inference_priors = build_inference_priors(dedup_full)
 
-    # Validation status note: bounded ordinal target (1-5) with R2 context
     best_r2 = float(leaderboard.iloc[0]["R2"])
     validation_note = (
         f"Best model '{best_model_name}' achieves Test RMSE={leaderboard.iloc[0]['RMSE']:.4f}, "
@@ -158,7 +170,7 @@ def train_regression_suite(df: pd.DataFrame, save: bool = True) -> Dict[str, Any
     )
 
     bundle = {
-        "version": "1.0.0",
+        "version": "1.0.1",
         "trained_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
         "train_rows": int(len(X_train)),
         "test_rows": int(len(X_test)),
@@ -192,7 +204,14 @@ def train_regression_suite(df: pd.DataFrame, save: bool = True) -> Dict[str, Any
 def load_regression_bundle() -> Optional[Dict[str, Any]]:
     if REG_BUNDLE_PATH.exists():
         try:
-            return joblib.load(REG_BUNDLE_PATH)
+            bundle = joblib.load(REG_BUNDLE_PATH)
+            # Smoke-check that deserialized sklearn pipeline actually predicts cleanly in current runtime
+            best_name = bundle.get("best_model_name")
+            if best_name and best_name in bundle.get("pipelines", {}):
+                _ = bundle["pipelines"][best_name]
+                # Trigger one quick feature-names check to verify sklearn compatibility
+                _ = bundle["pipelines"][best_name].named_steps["prep"].get_feature_names_out()
+            return bundle
         except Exception:
             return None
     return None

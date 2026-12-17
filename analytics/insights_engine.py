@@ -99,7 +99,8 @@ def generate_business_insights(df: pd.DataFrame) -> List[Dict[str, str]]:
 
     vm_cat = vm_res["by_category"]
     fam_cat = vm_cat[vm_cat["VisitModeName"] == "Family"]
-    if not fam_cat.empty:
+    fam_sum = vm_res["summary"][vm_res["summary"]["VisitModeName"] == "Family"]
+    if not fam_cat.empty and not fam_sum.empty:
         fam_top = fam_cat.sort_values("visits", ascending=False).iloc[0]
         fam_rate = fam_cat.sort_values("avg_rating", ascending=False).iloc[0]
         insights.append(
@@ -108,7 +109,7 @@ def generate_business_insights(df: pd.DataFrame) -> List[Dict[str, str]]:
                 "Title": "Family Travel Segment Category Preferences",
                 "Observation": f"Family travelers most frequently visit '{fam_top['AttractionType']}' and rate '{fam_rate['AttractionType']}' highest.",
                 "Supporting Metric": f"Family share in '{fam_top['AttractionType']}': {fam_top['mode_share_pct']:.1f}% ({int(fam_top['visits']):,} visits); top rating {fam_rate['avg_rating']:.2f}★.",
-                "Comparison": f"Family trips account for {vm_res['summary'].loc[vm_res['summary']['VisitModeName']=='Family', 'share_pct'].values[0]:.1f}% of overall visits.",
+                "Comparison": f"Family trips account for {fam_sum['share_pct'].values[0]:.1f}% of overall visits.",
                 "Business Interpretation": "Travel party structure strongly shapes category selection and experience expectations.",
                 "Recommended Action": "Package family-friendly amenities (e.g., water parks, wildlife sanctuaries, combo tickets) for travelers predicted as 'Family'.",
             }

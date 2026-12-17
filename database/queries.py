@@ -84,7 +84,13 @@ def query_analytical_visits(
     ]
     for col in bool_cols:
         if col in df.columns:
-            df[col] = df[col].astype(bool)
+            s = df[col]
+            if pd.api.types.is_bool_dtype(s):
+                df[col] = s.fillna(False)
+            elif pd.api.types.is_numeric_dtype(s):
+                df[col] = s.fillna(0).astype(float) != 0.0
+            else:
+                df[col] = s.astype(str).str.strip().str.lower().isin({"1", "true", "t", "yes", "y"})
     return df
 
 

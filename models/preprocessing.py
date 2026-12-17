@@ -60,6 +60,16 @@ CLF_NUM_FEATURES: List[str] = [
 ]
 
 
+def to_bool_mask(series: pd.Series) -> pd.Series:
+    """Safely convert bool, numeric (0/1), or string boolean columns to bool."""
+    if pd.api.types.is_bool_dtype(series):
+        return series.fillna(False)
+    if pd.api.types.is_numeric_dtype(series):
+        return series.fillna(0).astype(float) != 0.0
+    lowered = series.astype(str).str.strip().str.lower()
+    return lowered.isin({"1", "true", "t", "yes", "y"})
+
+
 def _smoothed_mean(
     series_group: pd.Series,
     target: pd.Series,
@@ -77,7 +87,7 @@ def _apply_priors_from_reference(
 ) -> pd.DataFrame:
     """Compute priors from ref_df and map onto target_df."""
     out = target_df.copy()
-    out["is_covid_period_num"] = out["is_covid_period"].astype(int)
+    out["is_covid_period_num"] = to_bool_mask(out["is_covid_period"]).astype(int)
     global_mean = float(ref_df["Rating"].mean())
 
     attr_map = _smoothed_mean(ref_df["AttractionId"], ref_df["Rating"], global_mean, smoothing=20.0)
@@ -106,7 +116,8 @@ def compute_split_safe_priors(
     - When is_train=False: maps aggregates from full train_df onto apply_df.
     """
     if is_train:
-        kf = KFold(n_splits=5, shuffle=True, random_state=RANDOM_STATE)
+        n_splits = min(5, max(len(train_df), 2))
+        kf = KFold(n_splits=n_splits, shuffle=True, random_state=RANDOM_STATE)
         parts = []
         for tr_idx, val_idx in kf.split(train_df):
             ref_fold = train_df.iloc[tr_idx]
@@ -137,7 +148,7 @@ def make_preprocessor(cat_cols: List[str], num_cols: List[str]) -> ColumnTransfo
     cat_pipe = Pipeline(
         steps=[
             ("imputer", SimpleImputer(strategy="constant", fill_value="Unspecified")),
-            ("ohe", OneHotEncoder(handle_unknown="ignore", min_frequency=30, sparse_output=False)),
+            ("ohe", OneHotEncoder(handle_unknown="ignore", min_frequency=50, max_categories=30, sparse_output=False)),
         ]
     )
     num_pipe = Pipeline(
@@ -162,8 +173,27 @@ def prepare_dedup_split(
     test_size: float = 0.2,
 ) -> Tuple[pd.DataFrame, pd.DataFrame]:
     """Deduplicate exact 6-key interactions and split into train/test deterministically."""
-    dedup = df[~df["is_exact_duplicate"].astype(bool)].copy().reset_index(drop=True)
-    strat = dedup[stratify_col] if stratify_col and stratify_col in dedup.columns else None
+    if df is None or df.empty:
+        raise ValueError("Cannot split an empty dataset; ensure source data is loaded.")
+
+    if "is_exact_duplicate" in df.columns:
+        dup_mask = to_bool_mask(df["is_exact_duplicate"])
+        dedup = df[~dup_mask].copy().reset_index(drop=True)
+        if dedup.empty:
+            dedup = df.copy().reset_index(drop=True)
+    else:
+        dedup = df.copy().reset_index(drop=True)
+
+    if len(dedup) < 10:
+        raise ValueError(f"Insufficient records ({len(dedup)}) for a {int(test_size*100)}% holdout split.")
+
+    strat = None
+    if stratify_col and stratify_col in dedup.columns:
+        cand = dedup[stratify_col]
+        vc = cand.value_counts()
+        if not vc.empty and vc.min() >= 2 and len(vc) > 1:
+            strat = cand
+
     train_df, test_df = train_test_split(
         dedup,
         test_size=test_size,

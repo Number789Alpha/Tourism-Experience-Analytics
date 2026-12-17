@@ -1,6 +1,6 @@
 {
-  "version": "1.0.0",
-  "trained_at_utc": "2026-12-14 21:34:26 UTC",
+  "version": "1.0.1",
+  "trained_at_utc": "2026-12-17 11:09:17 UTC",
   "train_rows": 39366,
   "test_rows": 9842,
   "class_names": [
@@ -14,54 +14,54 @@
   "leaderboard": [
     {
       "Model": "LightGBM Classifier",
-      "CV Accuracy (3-Fold)": 0.4891,
-      "Accuracy": 0.4804,
-      "Precision (Weighted)": 0.44,
-      "Recall (Weighted)": 0.4804,
+      "CV Accuracy (3-Fold)": 0.4883,
+      "Accuracy": 0.4807,
+      "Precision (Weighted)": 0.4404,
+      "Recall (Weighted)": 0.4807,
       "F1-Score (Weighted)": 0.4183,
-      "F1-Score (Macro)": 0.2533,
-      "ROC-AUC (Weighted OvR)": 0.6613
-    },
-    {
-      "Model": "Logistic Regression",
-      "CV Accuracy (3-Fold)": 0.4778,
-      "Accuracy": 0.4686,
-      "Precision (Weighted)": 0.436,
-      "Recall (Weighted)": 0.4686,
-      "F1-Score (Weighted)": 0.4071,
-      "F1-Score (Macro)": 0.2423,
-      "ROC-AUC (Weighted OvR)": 0.6497
-    },
-    {
-      "Model": "Decision Tree Classifier",
-      "CV Accuracy (3-Fold)": 0.4791,
-      "Accuracy": 0.4692,
-      "Precision (Weighted)": 0.4343,
-      "Recall (Weighted)": 0.4692,
-      "F1-Score (Weighted)": 0.4035,
-      "F1-Score (Macro)": 0.2413,
-      "ROC-AUC (Weighted OvR)": 0.6375
-    },
-    {
-      "Model": "Random Forest Classifier",
-      "CV Accuracy (3-Fold)": 0.484,
-      "Accuracy": 0.4746,
-      "Precision (Weighted)": 0.4249,
-      "Recall (Weighted)": 0.4746,
-      "F1-Score (Weighted)": 0.4029,
-      "F1-Score (Macro)": 0.2371,
-      "ROC-AUC (Weighted OvR)": 0.653
+      "F1-Score (Macro)": 0.2529,
+      "ROC-AUC (Weighted OvR)": 0.6614
     },
     {
       "Model": "Gradient Boosting Classifier",
+      "CV Accuracy (3-Fold)": 0.4863,
+      "Accuracy": 0.4768,
+      "Precision (Weighted)": 0.4291,
+      "Recall (Weighted)": 0.4768,
+      "F1-Score (Weighted)": 0.4126,
+      "F1-Score (Macro)": 0.2484,
+      "ROC-AUC (Weighted OvR)": 0.6598
+    },
+    {
+      "Model": "Random Forest Classifier",
       "CV Accuracy (3-Fold)": 0.4825,
-      "Accuracy": 0.4697,
-      "Precision (Weighted)": 0.4252,
-      "Recall (Weighted)": 0.4697,
-      "F1-Score (Weighted)": 0.3924,
-      "F1-Score (Macro)": 0.2278,
-      "ROC-AUC (Weighted OvR)": 0.6517
+      "Accuracy": 0.4754,
+      "Precision (Weighted)": 0.4293,
+      "Recall (Weighted)": 0.4754,
+      "F1-Score (Weighted)": 0.4026,
+      "F1-Score (Macro)": 0.237,
+      "ROC-AUC (Weighted OvR)": 0.6505
+    },
+    {
+      "Model": "Logistic Regression",
+      "CV Accuracy (3-Fold)": 0.476,
+      "Accuracy": 0.468,
+      "Precision (Weighted)": 0.4094,
+      "Recall (Weighted)": 0.468,
+      "F1-Score (Weighted)": 0.3995,
+      "F1-Score (Macro)": 0.2349,
+      "ROC-AUC (Weighted OvR)": 0.6421
+    },
+    {
+      "Model": "Decision Tree Classifier",
+      "CV Accuracy (3-Fold)": 0.4788,
+      "Accuracy": 0.4673,
+      "Precision (Weighted)": 0.4187,
+      "Recall (Weighted)": 0.4673,
+      "F1-Score (Weighted)": 0.3948,
+      "F1-Score (Macro)": 0.2311,
+      "ROC-AUC (Weighted OvR)": 0.6339
     }
   ],
-  "validation_note": "Best classifier 'LightGBM Classifier' achieves Test Accuracy=0.4804, Weighted F1=0.4183. Note: 'Business' represents only ~1.2% of transactions, so macro-F1 reflects class imbalance."
+  "validation_note": "Best classifier 'LightGBM Classifier' achieves Test Accuracy=0.4807, Weighted F1=0.4183. Note: 'Business' represents only ~1.2% of transactions, so macro-F1 reflects class imbalance."
 }

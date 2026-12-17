@@ -23,11 +23,13 @@ from sklearn.metrics.pairwise import cosine_similarity
 from sklearn.preprocessing import OneHotEncoder
 
 from config.settings import MODELS_DIR, RANDOM_STATE
+from database.queries import query_analytical_visits
 from models.evaluation import (
     average_precision_at_k,
     precision_at_k,
     recall_at_k,
 )
+from models.preprocessing import to_bool_mask
 
 REC_BUNDLE_PATH: Path = MODELS_DIR / "recommendation_bundle.joblib"
 REC_META_PATH: Path = MODELS_DIR / "recommendation_metadata.json"
@@ -188,12 +190,15 @@ def _score_items_for_profile(
     return np.round(np.clip(final_01 * 100.0, 0.0, 100.0), 2), np.round(pred_ratings_cf, 2)
 
 
-def train_and_evaluate_recommender(df: pd.DataFrame, save: bool = True) -> Dict[str, Any]:
+def train_and_evaluate_recommender(df: Optional[pd.DataFrame] = None, save: bool = True) -> Dict[str, Any]:
     """
     Build recommendation artifacts and evaluate offline using per-user holdout
     on multi-attraction repeat users (zero interaction leakage).
     """
-    dedup = df[~df["is_exact_duplicate"].astype(bool)].copy()
+    source_df = df if (df is not None and not df.empty and len(df) >= 100) else query_analytical_visits()
+    dedup = source_df[~to_bool_mask(source_df["is_exact_duplicate"])].copy()
+    if dedup.empty:
+        dedup = source_df.copy()
     items_df = (
         dedup[
             [

@@ -9,6 +9,7 @@ import streamlit as st
 from components.charts import render_bar_chart, render_chart_insight, render_data_table
 from components.kpi_cards import render_kpi_grid, render_page_header
 from components.theme import CHART_SEQUENCE, style_plotly_figure
+from database.queries import query_analytical_visits
 from models.regression import (
     load_regression_bundle,
     predict_rating_with_uncertainty,
@@ -16,9 +17,13 @@ from models.regression import (
 )
 
 
-@st.cache_resource(show_spinner="Loading persisted Rating Regression models...")
-def _get_reg_bundle():
-    return load_regression_bundle()
+@st.cache_resource(show_spinner="Initializing Rating Regression models...")
+def _get_or_build_reg_bundle():
+    bundle = load_regression_bundle()
+    if bundle is not None:
+        return bundle
+    full_df = query_analytical_visits()
+    return train_regression_suite(full_df, save=True)
 
 
 def render(df: pd.DataFrame, filter_desc: str) -> None:
@@ -32,16 +37,7 @@ def render(df: pd.DataFrame, filter_desc: str) -> None:
         ),
     )
 
-    bundle = _get_reg_bundle()
-    if bundle is None:
-        st.warning("No saved regression bundle found. Train models below.")
-        if st.button("Train Regression Suite Now"):
-            with st.spinner("Training 5 regression models with 3-fold CV..."):
-                bundle = train_regression_suite(df, save=True)
-            st.cache_resource.clear()
-            st.rerun()
-        return
-
+    bundle = _get_or_build_reg_bundle()
     lb = bundle["leaderboard"]
     best = lb.iloc[0]
 
@@ -61,8 +57,9 @@ def render(df: pd.DataFrame, filter_desc: str) -> None:
 
     with tab_pred:
         st.caption("Estimated ratings are statistical expectations with an 80% empirical prediction interval, not guaranteed individual experiences.")
-        items_meta = df[["AttractionId", "Attraction", "AttractionTypeId", "AttractionType", "DestinationCity"]].drop_duplicates().sort_values("Attraction")
-        geo_meta = df[["UserContinent", "UserRegion", "UserCountry"]].drop_duplicates().sort_values(["UserContinent", "UserCountry"])
+        meta_df = df if not df.empty else query_analytical_visits()
+        items_meta = meta_df[["AttractionId", "Attraction", "AttractionTypeId", "AttractionType", "DestinationCity"]].drop_duplicates().sort_values("Attraction")
+        geo_meta = meta_df[["UserContinent", "UserRegion", "UserCountry"]].drop_duplicates().sort_values(["UserContinent", "UserCountry"])
 
         with st.form("reg_predict_form"):
             c1, c2, c3 = st.columns(3)
@@ -74,7 +71,7 @@ def render(df: pd.DataFrame, filter_desc: str) -> None:
 
             c4, c5, c6 = st.columns(3)
             sel_attr = c4.selectbox("Target Attraction", items_meta["Attraction"].tolist())
-            sel_mode = c5.selectbox("Visit Mode", sorted(df["VisitModeName"].unique().tolist()))
+            sel_mode = c5.selectbox("Visit Mode", sorted(meta_df["VisitModeName"].unique().tolist()))
             sel_month = c6.slider("Visit Month", 1, 12, 7)
 
             c7, c8 = st.columns(2)
@@ -159,3 +156,10 @@ def render(df: pd.DataFrame, filter_desc: str) -> None:
             text_auto=".1f",
             insight=f"Ranks the strongest predictive signals for {imp_model}; historical attraction and user priors carry the highest explanatory share." if not imp_df.empty else None,
         )
+
+        with st.expander("Model Pipeline Maintenance", expanded=False):
+            if st.button("Retrain Regression Suite on Full Warehouse", key="retrain_reg_btn"):
+                with st.spinner("Retraining 5 regression models on full clean dataset..."):
+                    train_regression_suite(query_analytical_visits(), save=True)
+                st.cache_resource.clear()
+                st.rerun()

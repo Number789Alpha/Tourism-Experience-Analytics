@@ -7,7 +7,7 @@ import streamlit as st
 
 from components.charts import render_bar_chart, render_data_table
 from components.kpi_cards import render_kpi_grid, render_page_header
-from database.queries import query_table
+from database.queries import query_analytical_visits, query_table
 from models.recommendation import (
     find_similar_attractions,
     load_recommendation_bundle,
@@ -16,9 +16,13 @@ from models.recommendation import (
 )
 
 
-@st.cache_resource(show_spinner="Loading persisted Recommendation Engine...")
-def _get_rec_bundle():
-    return load_recommendation_bundle()
+@st.cache_resource(show_spinner="Initializing Recommendation Engine...")
+def _get_or_build_rec_bundle():
+    bundle = load_recommendation_bundle()
+    if bundle is not None:
+        return bundle
+    full_df = query_analytical_visits()
+    return train_and_evaluate_recommender(full_df, save=True)
 
 
 def render(df: pd.DataFrame, filter_desc: str) -> None:
@@ -32,15 +36,7 @@ def render(df: pd.DataFrame, filter_desc: str) -> None:
         ),
     )
 
-    bundle = _get_rec_bundle()
-    if bundle is None:
-        st.warning("No saved recommendation bundle found.")
-        if st.button("Build & Evaluate Recommender Now"):
-            with st.spinner("Training SVD + Content Similarity + Offline Evaluation..."):
-                bundle = train_and_evaluate_recommender(df, save=True)
-            st.cache_resource.clear()
-            st.rerun()
-        return
+    bundle = _get_or_build_rec_bundle()
 
     eval_df = bundle["evaluation"]
     hyb = eval_df[eval_df["Method"] == "Hybrid"].iloc[0]

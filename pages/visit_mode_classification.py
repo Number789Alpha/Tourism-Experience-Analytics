@@ -8,6 +8,7 @@ import streamlit as st
 from components.charts import render_bar_chart, render_data_table, render_heatmap_matrix
 from components.kpi_cards import render_kpi_grid, render_page_header
 from components.theme import HEATMAP_VIBRANT
+from database.queries import query_analytical_visits
 from models.classification import (
     load_classification_bundle,
     predict_visit_mode,
@@ -15,9 +16,13 @@ from models.classification import (
 )
 
 
-@st.cache_resource(show_spinner="Loading persisted Visit Mode classifiers...")
-def _get_clf_bundle():
-    return load_classification_bundle()
+@st.cache_resource(show_spinner="Initializing Visit Mode classifiers...")
+def _get_or_build_clf_bundle():
+    bundle = load_classification_bundle()
+    if bundle is not None:
+        return bundle
+    full_df = query_analytical_visits()
+    return train_classification_suite(full_df, save=True)
 
 
 def render(df: pd.DataFrame, filter_desc: str) -> None:
@@ -31,16 +36,7 @@ def render(df: pd.DataFrame, filter_desc: str) -> None:
         ),
     )
 
-    bundle = _get_clf_bundle()
-    if bundle is None:
-        st.warning("No saved classification bundle found.")
-        if st.button("Train Classification Suite Now"):
-            with st.spinner("Training 5 classification models..."):
-                bundle = train_classification_suite(df, save=True)
-            st.cache_resource.clear()
-            st.rerun()
-        return
-
+    bundle = _get_or_build_clf_bundle()
     lb = bundle["leaderboard"]
     best = lb.iloc[0]
 
@@ -59,8 +55,9 @@ def render(df: pd.DataFrame, filter_desc: str) -> None:
     tab_pred, tab_eval = st.tabs(["Interactive Visit Mode Predictor", "Model Leaderboard, Confusion Matrix & Explainability"])
 
     with tab_pred:
-        items_meta = df[["AttractionId", "Attraction", "AttractionType", "DestinationCity"]].drop_duplicates().sort_values("Attraction")
-        geo_meta = df[["UserContinent", "UserRegion", "UserCountry"]].drop_duplicates().sort_values(["UserContinent", "UserCountry"])
+        meta_df = df if not df.empty else query_analytical_visits()
+        items_meta = meta_df[["AttractionId", "Attraction", "AttractionType", "DestinationCity"]].drop_duplicates().sort_values("Attraction")
+        geo_meta = meta_df[["UserContinent", "UserRegion", "UserCountry"]].drop_duplicates().sort_values(["UserContinent", "UserCountry"])
 
         with st.form("clf_predict_form"):
             c1, c2, c3 = st.columns(3)
@@ -164,3 +161,10 @@ def render(df: pd.DataFrame, filter_desc: str) -> None:
             text_auto=".1f",
             insight=f"Reveals the top demographic, temporal, and attraction features driving {inspect_m}'s visit-mode decisions." if not imp_df.empty else None,
         )
+
+        with st.expander("Model Pipeline Maintenance", expanded=False):
+            if st.button("Retrain Classification Suite on Full Warehouse", key="retrain_clf_btn"):
+                with st.spinner("Retraining 5 classification models on full clean dataset..."):
+                    train_classification_suite(query_analytical_visits(), save=True)
+                st.cache_resource.clear()
+                st.rerun()
